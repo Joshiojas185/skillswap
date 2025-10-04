@@ -1,0 +1,122 @@
+-- Drop and recreate database (fresh start for skillswap4)
+DROP DATABASE IF EXISTS skillswap5;
+CREATE DATABASE skillswap5;
+USE skillswap5;
+
+-- Users table
+CREATE TABLE User (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    googleId VARCHAR(255) UNIQUE,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    name VARCHAR(255) NOT NULL,
+    picture TEXT,
+    bio TEXT,
+    reputation DECIMAL(3,2) DEFAULT 0.00,
+    role VARCHAR(50) DEFAULT 'user',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- Posts table (free-text skills, no separate Skills table)
+CREATE TABLE Posts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    offer_skill TEXT NOT NULL,  -- Free text: e.g., "Photoshop design"
+    want_skill TEXT NOT NULL,   -- Free text: e.g., "Basic Python coding"
+    category ENUM('technology', 'sports', 'medicinal', 'entrepreneurship') NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    status ENUM('active', 'inactive') DEFAULT 'active',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES User(id) ON DELETE CASCADE
+);
+
+-- Matches table (proposals start as 'proposed')
+CREATE TABLE Matches (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    post_id INT NOT NULL,
+    proposer_id INT NOT NULL,
+    owner_id INT NOT NULL,
+    status ENUM('proposed', 'accepted', 'rejected', 'completed', 'cancelled') DEFAULT 'proposed',
+    proposal_message TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (post_id) REFERENCES Posts(id) ON DELETE CASCADE,
+    FOREIGN KEY (proposer_id) REFERENCES User(id),
+    FOREIGN KEY (owner_id) REFERENCES User(id),
+    UNIQUE KEY unique_match (proposer_id, owner_id)  -- Prevents duplicates between same users
+);
+
+-- Messages table
+CREATE TABLE Messages (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    match_id INT NOT NULL,
+    sender_id INT NOT NULL,
+    message TEXT NOT NULL,
+    is_read BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (match_id) REFERENCES Matches(id) ON DELETE CASCADE,
+    FOREIGN KEY (sender_id) REFERENCES User(id)
+);
+
+-- Feedback table
+CREATE TABLE Feedback (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    match_id INT NOT NULL,
+    from_user_id INT NOT NULL,
+    to_user_id INT NOT NULL,
+    rating INT CHECK (rating >= 1 AND rating <= 5),
+    comment TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (match_id) REFERENCES Matches(id) ON DELETE CASCADE,
+    FOREIGN KEY (from_user_id) REFERENCES User(id),
+    FOREIGN KEY (to_user_id) REFERENCES User(id),
+    UNIQUE KEY unique_feedback (match_id, from_user_id, to_user_id)
+);
+
+-- Notifications table
+CREATE TABLE Notifications (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    type VARCHAR(50) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL,
+    related_id INT,
+    is_read BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES User(id) ON DELETE CASCADE
+);
+
+-- Indexes (no Skills table indexes needed)
+CREATE INDEX idx_posts_category_status ON Posts(category, status);
+CREATE INDEX idx_posts_skills ON Posts(offer_skill(50), want_skill(50));
+CREATE INDEX idx_matches_status ON Matches(status);
+CREATE INDEX idx_matches_users ON Matches(proposer_id, owner_id);
+CREATE INDEX idx_messages_match ON Messages(match_id, created_at);
+CREATE INDEX idx_notifications_user ON Notifications(user_id, is_read, created_at);
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- Update Matches table: Change unique key to per-post (allows multiple proposals between same users, but one per post)
+USE skillswap5;
+
+-- Drop the old unique key (if it exists)
+ALTER TABLE Matches DROP INDEX IF EXISTS unique_match;
+
+-- Add new unique key: One proposal per post per proposer
+ALTER TABLE Matches ADD UNIQUE KEY unique_match_per_post (post_id, proposer_id);
+
+-- Verify (optional)
+SHOW INDEX FROM Matches WHERE Key_name = 'unique_match_per_post';
+SELECT 'Unique key updated! Now allows proposals on new posts.' as status;
